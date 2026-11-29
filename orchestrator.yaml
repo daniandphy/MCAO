@@ -1,0 +1,82 @@
+project:
+  specs_dir: "specs"
+  test_cmd: "npm test"
+  test_timeout: 300
+  max_iters: 5
+  work_dir: ".orchestrator"        # Holds state.json, handoff.md, orchestrator.log, and audit/ runs
+  ignore_mode: "git_exclude"       # "git_exclude" (.git/info/exclude), "gitignore", or "both"
+
+memory:
+  enabled: true                    # Enable cross-agent shared handoff memory
+  handoff_file: "handoff.md"       # Saved inside work_dir (.orchestrator/handoff.md)
+  external_handoff_file: null      # Optional path to an existing handoff/notes file from another session
+  max_chars: 12000                 # Cap injected handoff size to prevent context bloat
+
+worktree:
+  enabled: false                   # Set true (or pass --worktree) to isolate runs in a git worktree
+  path: null                       # Custom directory (default: ../<repo>-<branch>)
+  branch: "agent/orchestrator"     # Branch to create or reuse inside the worktree
+  base_branch: null                # Base branch/ref to branch from (default: current HEAD)
+  auto_commit_on_pass: false       # Commit changes to the worktree branch when QA passes
+  cleanup_on_pass: false           # Remove worktree directory after pass (auto-commits first)
+
+roles:
+  builder:
+    agent: "claude"
+    model: null                    # e.g., "claude-sonnet-4-5"
+    prompt: null                   # Inline custom instructions or template
+    prompt_file: null              # e.g., "prompts/builder.md"
+  qa:
+    agent: "gemini"
+    model: null                    # e.g., "gemini-2.5-pro"
+    prompt: null                   # Inline custom QA criteria or template
+    prompt_file: null              # e.g., "prompts/qa.md"
+
+resilience:
+  auto_resume: true
+  agent_timeout: 600               # Per-turn timeout in seconds
+  max_retries: 5                   # Max consecutive auto-resume attempts per phase
+  retry_wait: 60                   # Initial rate-limit wait in seconds
+  max_wait: 900                    # Max backoff wait in seconds
+  limit_patterns:
+    - "rate limit"
+    - "token limit"
+    - "context length"
+    - "quota exceeded"
+    - "usage limit"
+    - "max turns"
+    - "429"
+    - "overloaded"
+
+agents:
+  claude:
+    builder:
+      cmd: ["claude", "-p", "{prompt}", "--dangerously-skip-permissions", "{model_args}"]
+      model_args: ["--model", "{model}"]
+    qa:
+      cmd: ["claude", "-p", "{prompt}", "--output-format", "text", "{model_args}"]
+      model_args: ["--model", "{model}"]
+
+  gemini:
+    builder:
+      cmd: ["gemini", "-p", "{prompt}", "--yolo", "{model_args}"]
+      model_args: ["-m", "{model}"]
+    qa:
+      cmd: ["gemini", "-p", "{prompt}", "--output-format", "text", "{model_args}"]
+      model_args: ["-m", "{model}"]
+
+  codex:
+    builder:
+      cmd: ["codex", "exec", "{prompt}", "--full-auto", "{model_args}"]
+      model_args: ["-m", "{model}"]
+    qa:
+      cmd: ["codex", "exec", "{prompt}", "{model_args}"]
+      model_args: ["-m", "{model}"]
+
+  kiro:
+    builder:
+      cmd: ["kiro-cli", "chat", "--no-interactive", "--trust-all-tools", "{model_args}", "{prompt}"]
+      model_args: ["--model", "{model}"]
+    qa:
+      cmd: ["kiro-cli", "chat", "--no-interactive", "{model_args}", "{prompt}"]
+      model_args: ["--model", "{model}"]

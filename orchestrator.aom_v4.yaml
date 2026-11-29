@@ -1,0 +1,82 @@
+project:
+  specs_dir: "specs"               # Put a text/markdown spec index here (not raw PDFs)
+  test_cmd: "pytest -q"
+  test_timeout: 600
+  max_iters: 8
+  work_dir: ".orchestrator"
+  ignore_mode: "git_exclude"
+
+memory:
+  enabled: true
+  handoff_file: "handoff.md"
+  external_handoff_file: null      # e.g., "docs/current_progress_handoff.md" (or pass --handoff-file)
+  max_chars: 12000
+
+worktree:
+  enabled: true
+  path: null
+  branch: "agent/aom-v4"
+  base_branch: null
+  auto_commit_on_pass: true
+  cleanup_on_pass: false
+
+roles:
+  builder:
+    agent: "claude"
+    model: null                    # e.g., "claude-sonnet-4-5"
+    prompt: null
+    prompt_file: "prompts/AOM_V4_IMPLEMENTATION_PROMPT.md"
+  qa:
+    agent: "gemini"
+    model: null                    # e.g., "gemini-2.5-pro"
+    prompt: null
+    prompt_file: "prompts/AOM_V4_TESTING_PROMPT.md"
+
+resilience:
+  auto_resume: true
+  agent_timeout: 1200              # 20 min per turn for complex compiler builds/audits
+  max_retries: 5
+  retry_wait: 60
+  max_wait: 900
+  limit_patterns:
+    - "rate limit"
+    - "token limit"
+    - "context length"
+    - "quota exceeded"
+    - "usage limit"
+    - "max turns"
+    - "429"
+    - "overloaded"
+
+agents:
+  claude:
+    builder:
+      cmd: ["claude", "-p", "{prompt}", "--dangerously-skip-permissions", "{model_args}"]
+      model_args: ["--model", "{model}"]
+    qa:
+      cmd: ["claude", "-p", "{prompt}", "--output-format", "text", "{model_args}"]
+      model_args: ["--model", "{model}"]
+
+  gemini:
+    builder:
+      cmd: ["gemini", "-p", "{prompt}", "--yolo", "{model_args}"]
+      model_args: ["-m", "{model}"]
+    qa:
+      cmd: ["gemini", "-p", "{prompt}", "--output-format", "text", "{model_args}"]
+      model_args: ["-m", "{model}"]
+
+  codex:
+    builder:
+      cmd: ["codex", "exec", "{prompt}", "--full-auto", "{model_args}"]
+      model_args: ["-m", "{model}"]
+    qa:
+      cmd: ["codex", "exec", "{prompt}", "{model_args}"]
+      model_args: ["-m", "{model}"]
+
+  kiro:
+    builder:
+      cmd: ["kiro-cli", "chat", "--no-interactive", "--trust-all-tools", "{model_args}", "{prompt}"]
+      model_args: ["--model", "{model}"]
+    qa:
+      cmd: ["kiro-cli", "chat", "--no-interactive", "{model_args}", "{prompt}"]
+      model_args: ["--model", "{model}"]
