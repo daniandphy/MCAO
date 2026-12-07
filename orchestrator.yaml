@@ -1,10 +1,25 @@
 project:
-  specs_dir: "specs"
+  # List one or more files or directories containing specs/references (any format: PDF, MD, JSON, images, etc.)
+  reference_paths:
+    - "specs"
   test_cmd: "npm test"
   test_timeout: 300
   max_iters: 5
+  max_diff_chars: 25000            # Max git diff characters sent to QA per round
   work_dir: ".orchestrator"        # Holds state.json, handoff.md, orchestrator.log, and audit/ runs
   ignore_mode: "git_exclude"       # "git_exclude" (.git/info/exclude), "gitignore", or "both"
+
+# Pre-build step: let the Builder automatically extract phases from reference_paths
+phase_extraction:
+  enabled: false                   # Set true (or pass --auto-phases) to extract phases before Round 1
+  max_phases: 8                    # Maximum number of phases to extract
+  auto_commit: true                # Commit passing changes after each extracted phase
+  override_existing: false         # If false and `phases:` below is non-empty, skip auto-extraction
+  prompt: null                     # Optional extra instructions for phase decomposition
+  prompt_file: null                # Optional custom prompt template for phase extraction
+
+# Manual multi-phase definitions (optional). Leave empty ([]) for single-phase or auto-extracted phases.
+phases: []
 
 memory:
   enabled: true                    # Enable cross-agent shared handoff memory
@@ -17,18 +32,20 @@ worktree:
   path: null                       # Custom directory (default: ../<repo>-<branch>)
   branch: "agent/orchestrator"     # Branch to create or reuse inside the worktree
   base_branch: null                # Base branch/ref to branch from (default: current HEAD)
-  auto_commit_on_pass: false       # Commit changes to the worktree branch when QA passes
+  auto_commit_on_pass: false       # Commit changes to the worktree branch when final QA passes
   cleanup_on_pass: false           # Remove worktree directory after pass (auto-commits first)
 
 roles:
   builder:
     agent: "claude"
-    model: null                    # e.g., "claude-sonnet-4-5"
+    model: null                    # e.g., "claude-opus-5-5" or "claude-sonnet-4-5"
+    effort: null                   # e.g., "ultracode", "high", "medium", "low"
     prompt: null                   # Inline custom instructions or template
     prompt_file: null              # e.g., "prompts/builder.md"
   qa:
     agent: "gemini"
-    model: null                    # e.g., "gemini-2.5-pro"
+    model: null                    # e.g., "gemini-4-neon" or "gemini-2.5-pro"
+    effort: null                   # e.g., "high"
     prompt: null                   # Inline custom QA criteria or template
     prompt_file: null              # e.g., "prompts/qa.md"
 
@@ -51,11 +68,23 @@ resilience:
 agents:
   claude:
     builder:
-      cmd: ["claude", "-p", "{prompt}", "--dangerously-skip-permissions", "{model_args}"]
+      cmd: ["claude", "-p", "{prompt}", "--dangerously-skip-permissions", "--setting-sources", "project,local", "{model_args}", "{effort_args}"]
       model_args: ["--model", "{model}"]
+      effort_args: ["--effort", "{effort}"]
     qa:
-      cmd: ["claude", "-p", "{prompt}", "--output-format", "text", "{model_args}"]
+      cmd: ["claude", "-p", "{prompt}", "--output-format", "text", "--setting-sources", "project,local", "{model_args}", "{effort_args}"]
       model_args: ["--model", "{model}"]
+      effort_args: ["--effort", "{effort}"]
+
+  antigravity:
+    builder:
+      cmd: ["agy", "-p", "{prompt}", "{model_args}", "{effort_args}"]
+      model_args: ["--model", "{model}"]
+      effort_args: ["--effort", "{effort}"]
+    qa:
+      cmd: ["agy", "-p", "{prompt}", "{model_args}", "{effort_args}"]
+      model_args: ["--model", "{model}"]
+      effort_args: ["--effort", "{effort}"]
 
   gemini:
     builder:
